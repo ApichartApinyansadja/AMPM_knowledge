@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npx esbuild:*)",
+      "Bash(find /Users/apichartapinyansadja/workspace/AMPM_knowledge/screenshot_script -type f -exec ls -lh {})",
+      "Read(//Users/apichartapinyansadja/workspace/AMPM_knowledge/screenshot_script/**)",
+      "Bash(node --check /Users/apichartapinyansadja/workspace/AMPM_knowledge/screenshot_script/figma_plugin/code.js)",
+      "Bash(node screenshot.js)",
+      "Bash(grep -E '#[0-9a-fA-F]{3,6}')",
+      "Bash(python3:*)",
+      "Bash(sips -g pixelWidth -g pixelHeight /Users/apichartapinyansadja/workspace/AMPM_knowledge/screenshot_script/screenshots_jpg/*.jpg)",
+      "Bash(node generate_plugin.js)"
+    ]
+  }
+}

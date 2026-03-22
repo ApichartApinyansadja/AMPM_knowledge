@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AMPM Database ER Diagram</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f1117; color: #e2e8f0; overflow: hidden; }
+
+  #toolbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 52px;
+    background: #1a1f2e; border-bottom: 1px solid #2d3748;
+    display: flex; align-items: center; padding: 0 16px; gap: 10px; z-index: 100;
+  }
+  #toolbar h1 { font-size: 15px; color: #63b3ed; font-weight: 700; margin-right: 12px; white-space: nowrap; }
+  .btn { padding: 5px 12px; border: 1px solid #4a5568; border-radius: 6px; background: #2d3748;
+    color: #e2e8f0; cursor: pointer; font-size: 12px; transition: all .2s; }
+  .btn:hover { background: #4a5568; border-color: #63b3ed; }
+  .btn.active { background: #2b6cb0; border-color: #63b3ed; }
+  .sep { width: 1px; height: 28px; background: #2d3748; margin: 0 4px; }
+  #search { padding: 5px 10px; border: 1px solid #4a5568; border-radius: 6px;
+    background: #2d3748; color: #e2e8f0; font-size: 12px; width: 180px; }
+  #search:focus { outline: none; border-color: #63b3ed; }
+  #filter-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter-btn { padding: 3px 9px; border-radius: 12px; font-size: 11px; cursor: pointer;
+    border: 1px solid; transition: all .2s; }
+  #zoom-info { margin-left: auto; font-size: 11px; color: #718096; white-space: nowrap; }
+
+  #canvas-wrap { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; overflow: hidden; cursor: grab; }
+  #canvas-wrap.grabbing { cursor: grabbing; }
+  #canvas { position: absolute; transform-origin: 0 0; }
+
+  .group-bg { position: absolute; border-radius: 12px; border: 2px dashed; opacity: 0.15; pointer-events: none; }
+
+  .table-node {
+    position: absolute; background: #1a2035; border: 1.5px solid #2d3748;
+    border-radius: 8px; min-width: 210px; max-width: 260px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5); transition: box-shadow .2s, border-color .2s;
+    cursor: pointer; user-select: none;
+  }
+  .table-node:hover { border-color: #63b3ed; box-shadow: 0 0 0 2px rgba(99,179,237,0.3), 0 4px 24px rgba(0,0,0,0.6); }
+  .table-node.highlighted { border-color: #f6ad55; box-shadow: 0 0 0 2px rgba(246,173,85,0.4); z-index: 10; }
+  .table-node.dimmed { opacity: 0.2; }
+
+  .table-header {
+    padding: 8px 10px; border-radius: 6px 6px 0 0;
+    font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+  }
+  .table-header .badge {
+    margin-left: auto; font-size: 9px; padding: 1px 5px;
+    border-radius: 8px; background: rgba(0,0,0,0.3); color: rgba(255,255,255,0.7);
+    white-space: nowrap;
+  }
+  .table-body { padding: 4px 0; max-height: 200px; overflow: hidden; }
+  .table-body.expanded { max-height: none; }
+  .col-row { padding: 2px 10px; font-size: 10.5px; display: flex; gap: 6px; align-items: center; }
+  .col-row:hover { background: rgba(255,255,255,0.05); }
+  .col-key { font-size: 9px; color: #f6ad55; }
+  .col-fk  { font-size: 9px; color: #68d391; }
+  .col-name { color: #e2e8f0; }
+  .col-type { color: #718096; font-size: 9.5px; margin-left: auto; }
+  .more-cols { padding: 3px 10px; font-size: 10px; color: #4a5568; cursor: pointer; }
+  .more-cols:hover { color: #63b3ed; }
+
+  /* SVG for lines */
+  #svg-layer { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
+  .rel-line { stroke-width: 1.5; fill: none; opacity: 0.4; transition: opacity .2s; }
+  .rel-line.highlighted { opacity: 1; stroke-width: 2.5; }
+
+  /* Tooltip */
+  #tooltip { position: fixed; background: #2d3748; border: 1px solid #4a5568; border-radius: 6px;
+    padding: 6px 10px; font-size: 11px; pointer-events: none; z-index: 200; display: none; max-width: 250px; }
+
+  /* Side panel */
+  #panel { position: fixed; right: 0; top: 52px; bottom: 0; width: 300px;
+    background: #1a1f2e; border-left: 1px solid #2d3748; padding: 16px;
+    overflow-y: auto; transform: translateX(300px); transition: transform .3s; z-index: 50; }
+  #panel.open { transform: translateX(0); }
+  #panel h3 { font-size: 14px; color: #63b3ed; margin-bottom: 12px; }
+  #panel .close-btn { position: absolute; top: 12px; right: 12px; cursor: pointer; color: #718096; font-size: 16px; }
+  .panel-col { padding: 4px 0; font-size: 12px; border-bottom: 1px solid #2d3748; display: flex; gap: 8px; }
+  .panel-col .p-name { color: #e2e8f0; }
+  .panel-col .p-type { color: #718096; margin-left: auto; font-size: 10px; }
+  .panel-rel { padding: 4px 0; font-size: 12px; color: #68d391; border-bottom: 1px solid #2d3748; cursor: pointer; }
+  .panel-rel:hover { color: #9ae6b4; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>🗄️ AMPM ER Diagram</h1>
+  <input id="search" type="text" placeholder="🔍 ค้นหาตาราง..." oninput="searchTable(this.value)">
+  <div class="sep"></div>
+  <div id="filter-group">
+    <span class="filter-btn active" style="color:#f6ad55;border-color:#f6ad55;background:rgba(246,173,85,0.15)" onclick="filterGroup('all',this)">ทั้งหมด</span>
+    <span class="filter-btn" style="color:#63b3ed;border-color:#63b3ed" onclick="filterGroup('campaign',this)">Campaign</span>
+    <span class="filter-btn" style="color:#68d391;border-color:#68d391" onclick="filterGroup('user',this)">User</span>
+    <span class="filter-btn" style="color:#fc8181;border-color:#fc8181" onclick="filterGroup('richmenu',this)">RichMenu</span>
+    <span class="filter-btn" style="color:#b794f4;border-color:#b794f4" onclick="filterGroup('connector',this)">Connector</span>
+    <span class="filter-btn" style="color:#76e4f7;border-color:#76e4f7" onclick="filterGroup('chat',this)">Chat</span>
+    <span class="filter-btn" style="color:#fbb6ce;border-color:#fbb6ce" onclick="filterGroup('system',this)">System</span>
+  </div>
+  <div class="sep"></div>
+  <button class="btn" onclick="resetZoom()">⌂ Reset</button>
+  <button class="btn" onclick="zoom(1.2)">＋</button>
+  <button class="btn" onclick="zoom(0.8)">－</button>
+  <button class="btn" onclick="toggleLines()">🔗 Relations</button>
+  <span id="zoom-info">Zoom: 100% | 111 tables</span>
+</div>
+
+<div id="canvas-wrap">
+  <div id="canvas">
+    <svg id="svg-layer"></svg>
+  </div>
+</div>
+<div id="tooltip"></div>
+<div id="panel">
+  <span class="close-btn" onclick="closePanel()">✕</span>
+  <div id="panel-content"></div>
+</div>
+
+<script>
+// ============================================================
+// DATA
+// ============================================================
+const TABLES = [
+  // ── CAMPAIGN GROUP ──
+  {id:'campaigns', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'type',t:'enum(inbound,outbound,digital_coupon)'},
+    {n:'sub_type',t:'enum'},{n:'priority',t:'smallint'},{n:'objective',t:'varchar'},
+    {n:'start_date',t:'datetime'},{n:'end_date',t:'datetime'},{n:'is_active',t:'tinyint'},
+    {n:'is_schedule',t:'tinyint'},{n:'pause_at',t:'datetime'},{n:'resume_at',t:'datetime'},
+    {n:'property',t:'json'},{n:'note',t:'text'},{n:'deleted_at',t:'timestamp'}
+  ]},
+  {id:'campaigns_inbound', group:'campaign', cols:[
+    {n:'campaign_id',k:'FK'},{n:'group_id',k:'FK'},{n:'priority',t:'smallint'}
+  ]},
+  {id:'campaigns_outbound', group:'campaign', cols:[
+    {n:'wave_id',k:'FK'},{n:'group_id',k:'FK'},{n:'priority',t:'smallint'}
+  ]},
+  {id:'campaigns_insight_summary', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'interval',t:'enum'},
+    {n:'type',t:'varchar'},{n:'total_user',t:'int'},{n:'total_send',t:'int'},
+    {n:'total_success',t:'int'},{n:'total_fail',t:'int'},{n:'total_unique_open',t:'int'}
+  ]},
+  {id:'campaigns_insight_unfollow', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'group_id',k:'FK'},
+    {n:'status',t:'enum'},{n:'total',t:'int'}
+  ]},
+  {id:'waves', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'name',t:'varchar'},
+    {n:'status',t:'varchar'},{n:'send_date',t:'datetime'},{n:'total_users',t:'int'},
+    {n:'total_sent',t:'int'},{n:'deleted_at',t:'timestamp'}
+  ]},
+  {id:'broadcast_messages', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'message_ids',t:'json'},{n:'campaign_id',k:'FK'},
+    {n:'wave_id',k:'FK'},{n:'group_id',k:'FK'},{n:'platform',t:'text'}
+  ]},
+  {id:'narrowcast_messages', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'message_ids',t:'json'},{n:'campaign_id',k:'FK'},
+    {n:'wave_id',k:'FK'},{n:'audience_group_id',k:'FK'}
+  ]},
+  {id:'line_campaigns_outbound', group:'campaign', cols:[
+    {n:'wave_id',k:'FK'},{n:'group_id',k:'FK'},{n:'send_type',t:'varchar'},
+    {n:'message_id',k:'FK'},{n:'schedule_send_date',t:'datetime'},
+    {n:'status',t:'varchar'},{n:'total_users',t:'int'},{n:'total_sent',t:'int'}
+  ]},
+  {id:'send_messages', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'message_ids',t:'json'},{n:'user_id',k:'FK'},
+    {n:'campaign_id',k:'FK'},{n:'wave_id',k:'FK'},{n:'group_id',k:'FK'},{n:'platform',t:'text'}
+  ]},
+  {id:'message_group', group:'campaign', cols:[
+    {n:'wave_id',k:'FK'},{n:'group_id',k:'FK'},{n:'message_id',k:'FK'},{n:'ordinal',t:'int'}
+  ]},
+  {id:'message_quota_reservation', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'date',t:'datetime'},{n:'wave_id',k:'FK'},
+    {n:'campaign_id',k:'FK'},{n:'quota',t:'int'}
+  ]},
+  {id:'aggregation_stat', group:'campaign', cols:[
+    {n:'campaign_id',k:'FK'},{n:'group_id',k:'FK'},{n:'wave_id',k:'FK'},
+    {n:'interval',t:'varchar'},{n:'overview',t:'json'},{n:'messages',t:'json'},{n:'clicks',t:'json'}
+  ]},
+  {id:'aggregation_task', group:'campaign', cols:[
+    {n:'campaign_id',k:'FK'},{n:'wave_id',k:'FK'},{n:'group_id',k:'FK'},
+    {n:'interval',t:'varchar'},{n:'response_status',t:'tinyint'}
+  ]},
+  {id:'audience_groups', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'wave_id',k:'FK'},{n:'name',t:'varchar'},
+    {n:'line_audience_group_id',t:'varchar'},{n:'total_user',t:'int'}
+  ]},
+  {id:'audience_users', group:'campaign', cols:[
+    {n:'audience_group_id',k:'FK'},{n:'user_id',k:'FK'},{n:'line_user_id',t:'varchar'}
+  ]},
+  {id:'coupons', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'name',t:'varchar'},
+    {n:'type',t:'enum(barcode,qrcode,code)'},{n:'limit',t:'int'},{n:'expired_at',t:'date'}
+  ]},
+  {id:'coupon_codes', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'coupon_id',k:'FK'},{n:'code',t:'varchar'},{n:'assigned_at',t:'datetime'}
+  ]},
+  {id:'digital_coupon_participants', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'user_id',k:'FK'},
+    {n:'group_id',k:'FK'},{n:'status',t:'enum'}
+  ]},
+  {id:'digital_coupon_winners', group:'campaign', cols:[
+    {n:'id',k:'PK'},{n:'participant_id',k:'FK'},{n:'campaign_id',k:'FK'},
+    {n:'coupon_id',k:'FK'},{n:'coupon_code_id',k:'FK'}
+  ]},
+
+  // ── USER GROUP ──
+  {id:'users', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'profile',t:'json'},{n:'property',t:'json'}
+  ]},
+  {id:'line_users', group:'user', cols:[
+    {n:'line_user_id',k:'PK'},{n:'user_id',k:'FK'},{n:'profile',t:'json'},
+    {n:'line_status',t:'enum'},{n:'line_follow_date',t:'datetime'},
+    {n:'line_unfollow_date',t:'datetime'}
+  ]},
+  {id:'users_groups', group:'user', cols:[
+    {n:'group_id',k:'FK'},{n:'user_id',k:'FK'},{n:'add_by',t:'json'}
+  ]},
+  {id:'users_interest', group:'user', cols:[
+    {n:'user_id',k:'FK'},{n:'interest_id',k:'FK'},{n:'level',t:'tinyint'}
+  ]},
+  {id:'users_richmenus', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'user_id',k:'FK'},{n:'line_user_id',t:'varchar'},
+    {n:'rich_menu_id',k:'FK'},{n:'group_id',k:'FK'},{n:'campaign_id',k:'FK'}
+  ]},
+  {id:'profile_fields', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'label',t:'varchar'},
+    {n:'type',t:'varchar'},{n:'value',t:'json'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'leads', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'line_user_id',t:'varchar'},{n:'lead_score',t:'mediumint'},
+    {n:'lead_score_tier',t:'varchar'},{n:'lead_status',t:'enum'},
+    {n:'lead_stage',t:'enum'},{n:'persona',t:'varchar'}
+  ]},
+  {id:'leads_history', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'line_user_id',t:'varchar'},{n:'interval',t:'enum'},
+    {n:'lead_score',t:'mediumint'},{n:'lead_score_tier',t:'varchar'}
+  ]},
+  {id:'user_chats', group:'user', cols:[
+    {n:'user_id',k:'FK'},{n:'status',t:'json'},{n:'chat_tags',t:'json'},
+    {n:'stage',t:'json'},{n:'latest_message_at',t:'datetime'}
+  ]},
+  {id:'interest', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'level',t:'tinyint'},
+    {n:'level_1_id',t:'int'},{n:'level_2_id',t:'int'},{n:'level_3_id',t:'int'}
+  ]},
+
+  // ── GROUP/SEGMENT GROUP ──
+  {id:'groups', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'type',t:'enum'},
+    {n:'priority',t:'smallint'},{n:'user_count',t:'int'},{n:'property',t:'json'}
+  ]},
+  {id:'groups_condition', group:'user', cols:[
+    {n:'group_id',k:'FK'},{n:'name',t:'varchar'},{n:'conditions',t:'json'}
+  ]},
+  {id:'group_auto_reply_message', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'group_id',k:'FK'},
+    {n:'auto_reply_type',t:'enum'},{n:'keyword',t:'varchar'},
+    {n:'message_id',k:'FK'},{n:'priority',t:'int'}
+  ]},
+  {id:'group_auto_reply_locations', group:'user', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'group_id',k:'FK'},
+    {n:'weight_setting',t:'json'},{n:'template_message',t:'json'}
+  ]},
+
+  // ── RICHMENU GROUP ──
+  {id:'rich_menus', group:'richmenu', cols:[
+    {n:'id',k:'PK'},{n:'rich_menu_template_id',k:'FK'},{n:'line_rich_menu_id',t:'varchar'},
+    {n:'title',t:'varchar'},{n:'chat_bar_text',t:'varchar'},
+    {n:'items',t:'json'},{n:'image_filename',t:'varchar'}
+  ]},
+  {id:'rich_menu_templates', group:'richmenu', cols:[
+    {n:'id',k:'PK'},{n:'image',t:'varchar'},{n:'item',k:'FK'},{n:'json',t:'text'}
+  ]},
+  {id:'rich_menu_items', group:'richmenu', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'type',t:'enum'},
+    {n:'image',t:'varchar'},{n:'actions',t:'json'}
+  ]},
+  {id:'rich_menu_item_sizes', group:'richmenu', cols:[
+    {n:'id',k:'PK'},{n:'image',t:'varchar'},{n:'width',t:'int'},{n:'height',t:'int'}
+  ]},
+  {id:'rich_menus_items_link', group:'richmenu', cols:[
+    {n:'rich_menu_id',k:'FK'},{n:'rich_menu_item_id',k:'FK'},{n:'position',t:'int'}
+  ]},
+  {id:'rich_menu_state_mapping', group:'richmenu', cols:[
+    {n:'id',k:'PK'},{n:'rich_menu_id',k:'FK'},{n:'campaign_id',k:'FK'},
+    {n:'group_id',k:'FK'},{n:'items',t:'json'},{n:'line_rich_menu_id',t:'varchar'}
+  ]},
+  {id:'groups_rich_menus', group:'richmenu', cols:[
+    {n:'campaign_id',k:'FK'},{n:'group_id',k:'FK'},{n:'rich_menu_id',k:'FK'},
+    {n:'multi_tab_rich_menu_id',k:'FK'},{n:'priority',t:'int'}
+  ]},
+  {id:'multi_tab_rich_menus', group:'richmenu', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'first_tab_rich_menu_id',k:'FK'},
+    {n:'rich_menu_ids',t:'json'}
+  ]},
+  {id:'always_on_autoreply', group:'richmenu', cols:[
+    {n:'id',k:'PK'},{n:'message_id',k:'FK'},{n:'type',t:'enum'},
+    {n:'is_active',t:'tinyint'},{n:'start_date',t:'date'},{n:'end_date',t:'date'},{n:'priority',t:'int'}
+  ]},
+
+  // ── CONNECTOR GROUP ──
+  {id:'connectors', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'domain',t:'varchar'},
+    {n:'auth_type',t:'varchar'},{n:'connector_type',t:'varchar'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'connector_events', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'connector_id',k:'FK'},{n:'label',t:'varchar'},
+    {n:'event_name',t:'varchar'},{n:'event_data',t:'json'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'connector_event_logs', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'connector_id',k:'FK'},{n:'event_name',t:'varchar'},{n:'result',t:'json'}
+  ]},
+  {id:'connector_contents', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'parameters',t:'json'},
+    {n:'code',t:'longtext'},{n:'status',t:'enum'}
+  ]},
+  {id:'connector_contents_logs', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'admin_id',k:'FK'},{n:'connector_content_id',k:'FK'},
+    {n:'action',t:'text'},{n:'detail',t:'json'}
+  ]},
+  {id:'connector_content_call_logs', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'connnector_content_id',k:'FK'},{n:'parameters',t:'json'},{n:'result',t:'json'}
+  ]},
+  {id:'external_messages', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'connector_id',k:'FK'},
+    {n:'name',t:'varchar'},{n:'messages',t:'json'}
+  ]},
+  {id:'event_external_messages', group:'connector', cols:[
+    {n:'id',k:'PK'},{n:'campaign_id',k:'FK'},{n:'line_user_id',t:'varchar'},{n:'status',t:'tinyint'}
+  ]},
+
+  // ── CHAT GROUP ──
+  {id:'chat_messages', group:'chat', cols:[
+    {n:'id',t:'varchar(PK)'},{n:'user_id',k:'FK'},{n:'admin_id',k:'FK'},
+    {n:'message',t:'json'},{n:'content_type',t:'varchar'},{n:'type',t:'varchar'},
+    {n:'platform',t:'varchar'},{n:'timestamp',t:'timestamp(3)'}
+  ]},
+  {id:'chat_status', group:'chat', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'keyword',t:'varchar'},
+    {n:'text',t:'varchar'},{n:'color',t:'varchar'},{n:'ordinal',t:'int'}
+  ]},
+  {id:'tickets', group:'chat', cols:[
+    {n:'id',k:'PK'},{n:'user_id',k:'FK'},{n:'description',t:'text'},
+    {n:'fields',t:'json'},{n:'actived_by',k:'FK'},{n:'completed_by',k:'FK'},{n:'completed_at',t:'datetime'}
+  ]},
+  {id:'auto_tickets', group:'chat', cols:[
+    {n:'message_id',t:'varchar(PK)'},{n:'user_id',k:'FK'},{n:'message',t:'json'},{n:'status',t:'tinyint'}
+  ]},
+
+  // ── ADMIN/SYSTEM GROUP ──
+  {id:'admins', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'email',t:'varchar'},
+    {n:'status',t:'tinyint'},{n:'is_oidc',t:'tinyint'},{n:'password_expired_at',t:'date'},
+    {n:'properties_roles',t:'json'},{n:'deleted_at',t:'timestamp'}
+  ]},
+  {id:'roles', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'title',t:'varchar'},{n:'order',t:'int'}
+  ]},
+  {id:'role_admins', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'role_id',k:'FK'},{n:'admin_id',k:'FK'}
+  ]},
+  {id:'audit_logs', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'admin_id',k:'FK'},{n:'module',t:'varchar'},
+    {n:'action',t:'varchar'},{n:'detail',t:'json'}
+  ]},
+  {id:'audit_log_lookups', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'module',t:'varchar'},{n:'action',t:'json'}
+  ]},
+  {id:'messages', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'type',t:'varchar'},
+    {n:'content',t:'json'},{n:'is_dynamic',t:'tinyint'},{n:'has_condition',t:'tinyint'}
+  ]},
+  {id:'configuration', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'type',t:'enum'},{n:'value',t:'longtext'}
+  ]},
+  {id:'settings', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'key',t:'varchar'},{n:'value',t:'text'}
+  ]},
+  {id:'basic_datas', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'value',t:'json'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'consents', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'consent_versions', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'consent_id',k:'FK'},{n:'version',t:'int'},{n:'body',t:'longtext'}
+  ]},
+  {id:'surveys', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'key',t:'varchar'},{n:'name',t:'varchar'},
+    {n:'consent_version_id',k:'FK'},{n:'body',t:'json'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'survey_results', group:'system', cols:[
+    {n:'survey_id',k:'FK'},{n:'user_id',k:'FK'},{n:'consent_version_id',k:'FK'},
+    {n:'result',t:'json'},{n:'platform',t:'varchar'}
+  ]},
+  {id:'fields', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'category',t:'varchar'},
+    {n:'label',t:'varchar'},{n:'type',t:'enum'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'fields_categories', group:'system', cols:[
+    {n:'field_id',k:'FK'},{n:'category_id',k:'FK'}
+  ]},
+  {id:'category_fields', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'label',t:'varchar'},{n:'properties',t:'json'}
+  ]},
+  {id:'funnels', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'start_date',t:'datetime'},
+    {n:'end_date',t:'datetime'},{n:'filter_groups',t:'json'}
+  ]},
+  {id:'funnel_audiences', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'funnel_id',k:'FK'},{n:'title',t:'varchar'},{n:'datas',t:'int'}
+  ]},
+  {id:'event_mappings', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'type',t:'varchar'},
+    {n:'event_name',t:'varchar'},{n:'score',t:'int'},{n:'is_active',t:'tinyint'}
+  ]},
+  {id:'events', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'type',t:'varchar'},{n:'user_id',k:'FK'},
+    {n:'platform',t:'varchar'},{n:'action_id',k:'FK'},{n:'timestamp',t:'datetime(3)'}
+  ]},
+  {id:'links', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'hash',t:'varchar'},{n:'title',t:'varchar'},
+    {n:'type',t:'smallint'},{n:'url',t:'text'},{n:'is_dynamic',t:'tinyint'}
+  ]},
+  {id:'locations', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'shop_ref',t:'varchar'},{n:'information',t:'json'},{n:'location',t:'geometry'}
+  ]},
+  {id:'stickers', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'platform',t:'varchar'},{n:'package_id',t:'varchar'},
+    {n:'sticker_id',t:'varchar'},{n:'resource_type',t:'varchar'}
+  ]},
+  {id:'standard_graph', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'type',t:'varchar'},
+    {n:'value',t:'json'},{n:'is_show_dashboard',t:'tinyint'}
+  ]},
+  {id:'standard_graph_by_group', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'group_id',k:'FK'},{n:'standard_graph_id',t:'json'}
+  ]},
+  {id:'conversion', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'events',t:'json'},{n:'filter_groups',t:'json'}
+  ]},
+  {id:'register_templates', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'data',t:'json'}
+  ]},
+  {id:'report_users_groups', group:'system', cols:[
+    {n:'group_id',k:'FK'},{n:'period',t:'datetime'},{n:'interval',t:'enum'},{n:'data',t:'json'}
+  ]},
+  {id:'action_datas', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'hash',t:'varchar'},{n:'type',t:'varchar'},{n:'data',t:'json'}
+  ]},
+  {id:'log', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'log_type',t:'enum'},{n:'function_name',t:'varchar'},{n:'log_data',t:'longtext'}
+  ]},
+  {id:'postcode', group:'system', cols:[
+    {n:'postcode',k:'PK'},{n:'province',t:'varchar'},{n:'district',t:'varchar'},{n:'subdistrict',t:'varchar'}
+  ]},
+  {id:'bots', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'name',t:'varchar'},{n:'classname',t:'varchar'},{n:'filename',t:'varchar'}
+  ]},
+  {id:'jobs', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'queue',t:'varchar'},{n:'payload',t:'text'},{n:'attempts',t:'tinyint'}
+  ]},
+  {id:'failed_jobs', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'queue',t:'text'},{n:'exception',t:'text'},{n:'failed_at',t:'timestamp'}
+  ]},
+  {id:'message_usages', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'date',t:'date'},{n:'broadcast',t:'int'},{n:'push',t:'int'},{n:'multicast_message',t:'int'}
+  ]},
+  {id:'message_extra_limits', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'year',t:'int'},{n:'month',t:'int'},{n:'extra_limit',t:'int'},{n:'admin_id',k:'FK'}
+  ]},
+  {id:'aggregation_units', group:'system', cols:[
+    {n:'name',k:'PK'},{n:'property',t:'json'}
+  ]},
+  {id:'notes', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'title',t:'varchar'},{n:'content',t:'text'}
+  ]},
+  {id:'csp_reports', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'document_uri',t:'varchar'},{n:'violated_directive',t:'varchar'},{n:'blocked_uri',t:'varchar'}
+  ]},
+  {id:'migrations', group:'system', cols:[
+    {n:'id',k:'PK'},{n:'migration',t:'varchar'},{n:'batch',t:'int'}
+  ]},
+];
+
+// Relationships [from_table, from_col, to_table, to_col]
+const RELATIONS = [
+  ['campaigns_inbound','campaign_id','campaigns','id'],
+  ['campaigns_inbound','group_id','groups','id'],
+  ['campaigns_outbound','wave_id','waves','id'],
+  ['campaigns_outbound','group_id','groups','id'],
+  ['waves','campaign_id','campaigns','id'],
+  ['broadcast_messages','campaign_id','campaigns','id'],
+  ['broadcast_messages','wave_id','waves','id'],
+  ['broadcast_messages','group_id','groups','id'],
+  ['narrowcast_messages','campaign_id','campaigns','id'],
+  ['narrowcast_messages','wave_id','waves','id'],
+  ['narrowcast_messages','audience_group_id','audience_groups','id'],
+  ['line_campaigns_outbound','wave_id','waves','id'],
+  ['line_campaigns_outbound','group_id','groups','id'],
+  ['line_campaigns_outbound','message_id','messages','id'],
+  ['send_messages','user_id','users','id'],
+  ['send_messages','campaign_id','campaigns','id'],
+  ['send_messages','wave_id','waves','id'],
+  ['send_messages','group_id','groups','id'],
+  ['message_group','wave_id','waves','id'],
+  ['message_group','group_id','groups','id'],
+  ['message_group','message_id','messages','id'],
+  ['message_quota_reservation','wave_id','waves','id'],
+  ['message_quota_reservation','campaign_id','campaigns','id'],
+  ['aggregation_stat','campaign_id','campaigns','id'],
+  ['aggregation_stat','group_id','groups','id'],
+  ['aggregation_stat','wave_id','waves','id'],
+  ['aggregation_task','campaign_id','campaigns','id'],
+  ['aggregation_task','wave_id','waves','id'],
+  ['aggregation_task','group_id','groups','id'],
+  ['audience_groups','wave_id','waves','id'],
+  ['audience_users','audience_group_id','audience_groups','id'],
+  ['audience_users','user_id','users','id'],
+  ['coupons','campaign_id','campaigns','id'],
+  ['coupon_codes','coupon_id','coupons','id'],
+  ['digital_coupon_participants','campaign_id','campaigns','id'],
+  ['digital_coupon_participants','user_id','users','id'],
+  ['digital_coupon_participants','group_id','groups','id'],
+  ['digital_coupon_winners','participant_id','digital_coupon_participants','id'],
+  ['digital_coupon_winners','campaign_id','campaigns','id'],
+  ['digital_coupon_winners','coupon_id','coupons','id'],
+  ['digital_coupon_winners','coupon_code_id','coupon_codes','id'],
+  ['campaigns_insight_summary','campaign_id','campaigns','id'],
+  ['campaigns_insight_unfollow','campaign_id','campaigns','id'],
+  ['campaigns_insight_unfollow','group_id','groups','id'],
+  // User
+  ['line_users','user_id','users','id'],
+  ['users_groups','group_id','groups','id'],
+  ['users_groups','user_id','users','id'],
+  ['users_interest','user_id','users','id'],
+  ['users_interest','interest_id','interest','id'],
+  ['users_richmenus','user_id','users','id'],
+  ['users_richmenus','rich_menu_id','rich_menus','id'],
+  ['users_richmenus','group_id','groups','id'],
+  ['users_richmenus','campaign_id','campaigns','id'],
+  ['user_chats','user_id','users','id'],
+  ['groups_condition','group_id','groups','id'],
+  ['group_auto_reply_message','campaign_id','campaigns','id'],
+  ['group_auto_reply_message','group_id','groups','id'],
+  ['group_auto_reply_message','message_id','messages','id'],
+  ['group_auto_reply_locations','campaign_id','campaigns','id'],
+  ['group_auto_reply_locations','group_id','groups','id'],
+  // RichMenu
+  ['rich_menus','rich_menu_template_id','rich_menu_templates','id'],
+  ['rich_menus_items_link','rich_menu_id','rich_menus','id'],
+  ['rich_menus_items_link','rich_menu_item_id','rich_menu_items','id'],
+  ['rich_menu_state_mapping','rich_menu_id','rich_menus','id'],
+  ['rich_menu_state_mapping','campaign_id','campaigns','id'],
+  ['rich_menu_state_mapping','group_id','groups','id'],
+  ['groups_rich_menus','campaign_id','campaigns','id'],
+  ['groups_rich_menus','group_id','groups','id'],
+  ['groups_rich_menus','rich_menu_id','rich_menus','id'],
+  ['groups_rich_menus','multi_tab_rich_menu_id','multi_tab_rich_menus','id'],
+  ['multi_tab_rich_menus','first_tab_rich_menu_id','rich_menus','id'],
+  ['always_on_autoreply','message_id','messages','id'],
+  // Connector
+  ['connector_events','connector_id','connectors','id'],
+  ['connector_event_logs','connector_id','connectors','id'],
+  ['connector_contents_logs','connector_content_id','connector_contents','id'],
+  ['connector_contents_logs','admin_id','admins','id'],
+  ['connector_content_call_logs','connnector_content_id','connector_contents','id'],
+  ['external_messages','campaign_id','campaigns','id'],
+  ['external_messages','connector_id','connectors','id'],
+  ['event_external_messages','campaign_id','campaigns','id'],
+  // Chat
+  ['chat_messages','user_id','users','id'],
+  ['chat_messages','admin_id','admins','id'],
+  ['tickets','user_id','users','id'],
+  ['tickets','actived_by','admins','id'],
+  ['tickets','completed_by','admins','id'],
+  ['auto_tickets','user_id','users','id'],
+  // Admin/System
+  ['role_admins','role_id','roles','id'],
+  ['role_admins','admin_id','admins','id'],
+  ['audit_logs','admin_id','admins','id'],
+  ['consent_versions','consent_id','consents','id'],
+  ['surveys','consent_version_id','consent_versions','id'],
+  ['survey_results','survey_id','surveys','id'],
+  ['survey_results','user_id','users','id'],
+  ['survey_results','consent_version_id','consent_versions','id'],
+  ['fields_categories','field_id','fields','id'],
+  ['funnel_audiences','funnel_id','funnels','id'],
+  ['events','user_id','users','id'],
+  ['standard_graph_by_group','group_id','groups','id'],
+  ['report_users_groups','group_id','groups','id'],
+  ['message_extra_limits','admin_id','admins','id'],
+];
+
+// ============================================================
+// GROUP COLORS & LAYOUT
+// ============================================================
+const GROUP_COLORS = {
+  campaign:  { h:'#3182ce', bg:'#2b6cb0', border:'#63b3ed' },
+  user:      { h:'#276749', bg:'#276749', border:'#68d391' },
+  richmenu:  { h:'#9b2c2c', bg:'#9b2c2c', border:'#fc8181' },
+  connector: { h:'#553c9a', bg:'#553c9a', border:'#b794f4' },
+  chat:      { h:'#086f83', bg:'#086f83', border:'#76e4f7' },
+  system:    { h:'#702459', bg:'#702459', border:'#fbb6ce' },
+};
+
+// Layout positions — grid per group
+const LAYOUT = {
+  campaign:  { x:20,   y:20,   cols:3 },
+  user:      { x:20,   y:1300, cols:3 },
+  richmenu:  { x:900,  y:20,   cols:3 },
+  connector: { x:900,  y:900,  cols:3 },
+  chat:      { x:1800, y:20,   cols:2 },
+  system:    { x:1800, y:700,  cols:4 },
+};
+const CARD_W = 240, CARD_H = 200, GAP_X = 260, GAP_Y = 220;
+
+// ============================================================
+// RENDER
+// ============================================================
+let scale = 1, tx = 20, ty = 20;
+let showLines = true;
+let positions = {};
+let activeGroup = 'all';
+
+function getPos(tableId) { return positions[tableId] || {x:0,y:0}; }
+
+function buildLayout() {
+  const groupCounts = {};
+  TABLES.forEach(t => {
+    const g = t.group;
+    if (!groupCounts[g]) groupCounts[g] = 0;
+    const layout = LAYOUT[g];
+    const i = groupCounts[g]++;
+    const col = i % layout.cols;
+    const row = Math.floor(i / layout.cols);
+    positions[t.id] = { x: layout.x + col * GAP_X, y: layout.y + row * GAP_Y };
+  });
+}
+
+function render() {
+  buildLayout();
+  const canvas = document.getElementById('canvas');
+  const svg = document.getElementById('svg-layer');
+
+  // Calculate canvas size
+  let maxX = 0, maxY = 0;
+  Object.values(positions).forEach(p => { maxX = Math.max(maxX, p.x+CARD_W+40); maxY = Math.max(maxY, p.y+CARD_H+40); });
+  canvas.style.width = maxX + 'px';
+  canvas.style.height = maxY + 'px';
+  svg.setAttribute('width', maxX);
+  svg.setAttribute('height', maxY);
+
+  // Draw tables
+  TABLES.forEach(t => {
+    const pos = positions[t.id];
+    const gc = GROUP_COLORS[t.group];
+    const el = document.createElement('div');
+    el.className = 'table-node';
+    el.id = 'node-' + t.id;
+    el.style.left = pos.x + 'px';
+    el.style.top  = pos.y + 'px';
+
+    const visibleCols = t.cols.slice(0, 7);
+    const moreCols = t.cols.length - visibleCols.length;
+
+    el.innerHTML = `
+      <div class="table-header" style="background:${gc.bg}22;border-bottom:1px solid ${gc.border}33">
+        <span style="color:${gc.border}">${t.id}</span>
+        <span class="badge">${t.cols.length} cols</span>
+      </div>
+      <div class="table-body" id="body-${t.id}">
+        ${visibleCols.map(c=>`
+          <div class="col-row">
+            ${c.k==='PK'?'<span class="col-key">🔑</span>':c.k==='FK'?'<span class="col-fk">🔗</span>':'<span style="width:14px"></span>'}
+            <span class="col-name">${c.n}</span>
+            <span class="col-type">${c.t||''}</span>
+          </div>`).join('')}
+        ${moreCols>0?`<div class="more-cols" onclick="toggleExpand('${t.id}',event)">▾ +${moreCols} more columns</div>`:''}
+      </div>`;
+
+    el.onclick = (e) => { if(!e.target.classList.contains('more-cols')) openPanel(t.id); };
+    canvas.appendChild(el);
+  });
+
+  // Draw relations
+  drawRelations();
+}
+
+function drawRelations() {
+  const svg = document.getElementById('svg-layer');
+  svg.innerHTML = '';
+  if (!showLines) return;
+
+  const COLORS = { campaign:'#63b3ed', user:'#68d391', richmenu:'#fc8181', connector:'#b794f4', chat:'#76e4f7', system:'#fbb6ce' };
+
+  RELATIONS.forEach((r, i) => {
+    const [ft, , tt] = r;
+    const fp = positions[ft], tp = positions[tt];
+    if (!fp || !tp) return;
+
+    const ftGroup = TABLES.find(t=>t.id===ft)?.group || 'system';
+    const color = COLORS[ftGroup] || '#718096';
+
+    const x1 = fp.x + CARD_W/2, y1 = fp.y + CARD_H/2;
+    const x2 = tp.x + CARD_W/2, y2 = tp.y + CARD_H/2;
+    const mx = (x1+x2)/2;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+    path.setAttribute('stroke', color);
+    path.setAttribute('class', 'rel-line');
+    path.setAttribute('data-from', ft);
+    path.setAttribute('data-to', tt);
+    svg.appendChild(path);
+  });
+}
+
+function toggleExpand(tableId, e) {
+  e.stopPropagation();
+  const body = document.getElementById('body-'+tableId);
+  body.classList.toggle('expanded');
+  const btn = body.querySelector('.more-cols');
+  if (btn) btn.textContent = body.classList.contains('expanded') ? '▴ collapse' : btn.textContent;
+}
+
+// ============================================================
+// INTERACTIONS
+// ============================================================
+function openPanel(tableId) {
+  const t = TABLES.find(x=>x.id===tableId);
+  if (!t) return;
+  const gc = GROUP_COLORS[t.group];
+
+  // Highlight
+  document.querySelectorAll('.table-node').forEach(n => n.classList.remove('highlighted','dimmed'));
+  document.getElementById('node-'+tableId)?.classList.add('highlighted');
+
+  // Related tables
+  const related = new Set();
+  RELATIONS.forEach(r => {
+    if (r[0]===tableId) related.add(r[2]);
+    if (r[2]===tableId) related.add(r[0]);
+  });
+  document.querySelectorAll('.table-node').forEach(n => {
+    const id = n.id.replace('node-','');
+    if (id !== tableId && !related.has(id)) n.classList.add('dimmed');
+  });
+
+  // Highlight lines
+  document.querySelectorAll('.rel-line').forEach(l => {
+    l.classList.toggle('highlighted', l.dataset.from===tableId || l.dataset.to===tableId);
+  });
+
+  const rels = RELATIONS.filter(r=>r[0]===tableId||r[2]===tableId);
+  document.getElementById('panel-content').innerHTML = `
+    <h3 style="color:${gc.border}">${tableId}</h3>
+    <p style="font-size:11px;color:#718096;margin-bottom:12px">Group: ${t.group} | ${t.cols.length} columns</p>
+    <h4 style="font-size:12px;color:#a0aec0;margin-bottom:6px">📋 Columns</h4>
+    ${t.cols.map(c=>`<div class="panel-col">
+      ${c.k==='PK'?'🔑 ':c.k==='FK'?'🔗 ':' '}
+      <span class="p-name">${c.n}</span>
+      <span class="p-type">${c.t||c.k||''}</span>
+    </div>`).join('')}
+    ${rels.length?`<h4 style="font-size:12px;color:#a0aec0;margin:12px 0 6px">🔗 Relations (${rels.length})</h4>
+    ${rels.map(r=>`<div class="panel-rel" onclick="openPanel('${r[0]===tableId?r[2]:r[0]}')">
+      ${r[0]===tableId?`→ ${r[2]} (${r[1]})`:`← ${r[0]} (${r[1]})`}
+    </div>`).join('')}`:''}`;
+
+  document.getElementById('panel').classList.add('open');
+}
+
+function closePanel() {
+  document.getElementById('panel').classList.remove('open');
+  document.querySelectorAll('.table-node').forEach(n=>n.classList.remove('highlighted','dimmed'));
+  document.querySelectorAll('.rel-line').forEach(l=>l.classList.remove('highlighted'));
+}
+
+function searchTable(q) {
+  const query = q.toLowerCase();
+  document.querySelectorAll('.table-node').forEach(n => {
+    const id = n.id.replace('node-','');
+    n.style.opacity = (!query || id.includes(query)) ? '1' : '0.1';
+  });
+}
+
+function filterGroup(group, btn) {
+  activeGroup = group;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.table-node').forEach(n => {
+    const id = n.id.replace('node-','');
+    const t = TABLES.find(x=>x.id===id);
+    n.style.opacity = (group==='all' || t?.group===group) ? '1' : '0.08';
+  });
+}
+
+function toggleLines() {
+  showLines = !showLines;
+  drawRelations();
+}
+
+// ============================================================
+// PAN & ZOOM
+// ============================================================
+const wrap = document.getElementById('canvas-wrap');
+const canvasEl = document.getElementById('canvas');
+let dragging = false, startX, startY;
+
+function applyTransform() {
+  canvasEl.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+  document.getElementById('zoom-info').textContent = `Zoom: ${Math.round(scale*100)}% | ${TABLES.length} tables`;
+}
+
+wrap.addEventListener('mousedown', e => {
+  if (e.target.closest('.table-node')) return;
+  dragging = true; startX = e.clientX-tx; startY = e.clientY-ty;
+  wrap.classList.add('grabbing');
+});
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  tx = e.clientX-startX; ty = e.clientY-startY;
+  applyTransform();
+});
+window.addEventListener('mouseup', () => { dragging=false; wrap.classList.remove('grabbing'); });
+
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  const rect = wrap.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  tx = mx - (mx - tx) * factor;
+  ty = my - (my - ty) * factor;
+  scale = Math.max(0.15, Math.min(3, scale * factor));
+  applyTransform();
+}, {passive:false});
+
+function zoom(f) {
+  const cx = wrap.clientWidth/2, cy = wrap.clientHeight/2;
+  tx = cx - (cx-tx)*f; ty = cy - (cy-ty)*f;
+  scale = Math.max(0.15, Math.min(3, scale*f));
+  applyTransform();
+}
+
+function resetZoom() {
+  scale=0.45; tx=20; ty=20;
+  applyTransform();
+}
+
+// Init
+render();
+resetZoom();
+</script>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+body{padding:16px;background:#f5f5f5;font-size:13px}
+h2{font-size:14px;font-weight:600;color:#1e1e1e;margin-bottom:6px}
+p{font-size:12px;color:#666;margin-bottom:14px;line-height:1.5}
+.drop-zone{border:2px dashed #ccc;border-radius:8px;padding:20px;text-align:center;
+  cursor:pointer;background:#fff;transition:all .2s;margin-bottom:10px}
+.drop-zone:hover,.drop-zone.over{border-color:#18a0fb;background:#edf5ff}
+.drop-zone input{display:none}
+.drop-zone .icon{font-size:26px;margin-bottom:6px}
+.drop-zone .label{font-size:13px;color:#555}
+.drop-zone .sub{font-size:11px;color:#aaa;margin-top:3px}
+#file-list{margin-bottom:12px;max-height:150px;overflow-y:auto}
+.fi{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e0e0e0;
+  border-radius:4px;padding:5px 10px;margin-bottom:5px;font-size:12px}
+.fi .dot{width:7px;height:7px;border-radius:50%;background:#18a0fb;flex-shrink:0}
+.fi .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fi .sz{color:#aaa;flex-shrink:0}
+.fi .rm{cursor:pointer;color:#ccc;font-size:14px;flex-shrink:0;line-height:1}
+.fi .rm:hover{color:#dc3545}
+button{width:100%;padding:9px;border:none;border-radius:6px;font-size:13px;font-weight:600;
+  cursor:pointer;background:#18a0fb;color:#fff;transition:background .15s}
+button:hover:not(:disabled){background:#0d8de6}
+button:disabled{background:#ccc;cursor:not-allowed}
+#log{font-size:11px;color:#555;margin-top:8px;min-height:16px;line-height:1.4}
+#log.err{color:#dc3545}
+#log.ok{color:#28a745}
+.prog{margin-top:6px;background:#e9ecef;border-radius:4px;height:4px;overflow:hidden;display:none}
+.prog-bar{height:100%;background:#18a0fb;width:0;transition:width .3s}
+code{font-family:monospace;background:#eee;padding:1px 4px;border-radius:3px;font-size:11px}
+</style>
+</head>
+<body>
+<h2>🔄 HTML → Figma (Editable)</h2>
+<p>ลาก .html จาก <code>screenshots_htm/</code> มาวางที่นี่<br>
+จะสร้าง editable layers เหมือน html.to.design</p>
+
+<div class="drop-zone" id="dz">
+  <div class="icon">📄</div>
+  <div class="label">ลาก HTML หรือคลิกเพื่อเลือก</div>
+  <div class="sub">เลือกได้หลายไฟล์พร้อมกัน</div>
+  <input id="fi" type="file" accept=".html,.htm" multiple>
+</div>
+
+<div id="file-list"></div>
+<button id="btn" disabled>Convert → Figma Layers</button>
+<div class="prog"><div class="prog-bar" id="pb"></div></div>
+<div id="log"></div>
+
+<!-- Hidden iframe for rendering HTML -->
+<iframe id="rf" style="position:fixed;left:-9999px;top:-9999px;width:1440px;height:8000px;
+  border:none;visibility:hidden;" sandbox="allow-scripts allow-same-origin"></iframe>
+
+<script>
+const dz = document.getElementById('dz');
+const fi = document.getElementById('fi');
+const fl = document.getElementById('file-list');
+const btn = document.getElementById('btn');
+const log = document.getElementById('log');
+const pb  = document.getElementById('pb');
+const rf  = document.getElementById('rf');
+
+let files = [];
+
+// ── Drop & Select ────────────────────────────────────────────────────────────
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); add([...e.dataTransfer.files]); });
+dz.addEventListener('click', () => fi.click());
+fi.addEventListener('change', () => { add([...fi.files]); fi.value = ''; });
+
+function add(newFiles) {
+  for (const f of newFiles) {
+    if (/\.html?$/i.test(f.name) && !files.find(x => x.name === f.name)) files.push(f);
+  }
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  render();
+}
+function remove(name) { files = files.filter(f => f.name !== name); render(); }
+function render() {
+  fl.innerHTML = files.map(f => `
+    <div class="fi">
+      <div class="dot"></div>
+      <div class="nm">${f.name}</div>
+      <div class="sz">${(f.size/1024).toFixed(0)}KB</div>
+      <div class="rm" data-n="${f.name}">✕</div>
+    </div>`).join('');
+  fl.querySelectorAll('.rm').forEach(el => el.addEventListener('click', () => remove(el.dataset.n)));
+  btn.disabled = files.length === 0;
+  setLog('');
+}
+
+// ── Convert ───────────────────────────────────────────────────────────────────
+btn.addEventListener('click', async () => {
+  if (!files.length) return;
+  btn.disabled = true;
+  document.querySelector('.prog').style.display = 'block';
+
+  const pages = [];
+
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    setLog(`⏳ (${i+1}/${files.length}) กำลังโหลด: ${f.name}`);
+    setProgress((i / files.length) * 80);
+
+    try {
+      const html = await readText(f);
+      const data = await extractPage(f.name, html);
+      pages.push(data);
+    } catch(e) {
+      setLog(`❌ ${f.name}: ${e.message}`, 'err');
+    }
+  }
+
+  if (pages.length === 0) { btn.disabled = false; return; }
+
+  setLog('📤 กำลังส่ง data ไป Figma...');
+  setProgress(90);
+
+  parent.postMessage({ pluginMessage: { type: 'CONVERT', pages } }, '*');
+});
+
+// ── Read file ─────────────────────────────────────────────────────────────────
+function readText(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => res(e.target.result);
+    r.onerror = rej;
+    r.readAsText(file, 'utf-8');
+  });
+}
+
+// ── Extract one page ──────────────────────────────────────────────────────────
+function extractPage(filename, htmlContent) {
+  return new Promise((resolve, reject) => {
+    rf.srcdoc = htmlContent;
+
+    const timeout = setTimeout(() => reject(new Error('Timeout loading HTML')), 20000);
+
+    rf.onload = () => {
+      // Wait extra time for CDN resources (Bootstrap, AdminLTE, FA)
+      setTimeout(() => {
+        clearTimeout(timeout);
+        try {
+          const doc = rf.contentDocument;
+          if (!doc) { reject(new Error('Cannot access iframe document')); return; }
+
+          // Scroll to top for accurate getBoundingClientRect
+          rf.contentWindow.scrollTo(0, 0);
+
+          const docW = Math.max(doc.documentElement.scrollWidth, 1440);
+          const docH = doc.documentElement.scrollHeight;
+
+          // Frame name from filename
+          const frameName = filename
+            .replace(/\.html?$/i, '')
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, c => c.toUpperCase());
+
+          // Extract DOM tree
+          const tree = extractNode(doc, doc.body, 0);
+
+          resolve({ name: frameName, docW, docH, tree });
+        } catch(e) {
+          reject(e);
+        }
+      }, 6000); // 6s for CDN resources (Bootstrap + AdminLTE must load)
+    };
+  });
+}
+
+// ── DOM extractor ─────────────────────────────────────────────────────────────
+const SKIP_TAGS = new Set(['SCRIPT','STYLE','NOSCRIPT','HEAD','META','LINK','BR','HR','WBR','TEMPLATE']);
+const LAYOUT_ONLY_BG = new Set(['rgba(0, 0, 0, 0)', 'transparent', '']);
+
+function extractNode(doc, el, depth) {
+  if (!el || el.nodeType !== 1) return null;
+  if (SKIP_TAGS.has(el.tagName)) return null;
+  if (depth > 25) return null;
+
+  const win   = doc.defaultView;
+  const cs    = win.getComputedStyle(el);
+  const rect  = el.getBoundingClientRect();
+
+  // Skip hidden elements
+  if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+  if (parseFloat(cs.opacity) < 0.01) return null;
+  if (rect.width < 1 && rect.height < 1) return null;
+
+  const tag = el.tagName.toLowerCase();
+
+  // Is this a Font Awesome icon?
+  const cls = el.getAttribute('class') || '';
+  const isFAIcon = tag === 'i' && (cls.includes('fa-') || cls.includes(' fa') || cls.includes('fas') || cls.includes('far') || cls.includes('fab'));
+
+  // Is SVG?
+  const isSVG = tag === 'svg' || el instanceof SVGElement;
+
+  // Is image?
+  const isImg = tag === 'img';
+
+  // Is input/button?
+  const isLeaf = ['input','textarea','select'].includes(tag);
+
+  // Get direct text (not from children)
+  let directText = '';
+  for (const child of el.childNodes) {
+    if (child.nodeType === 3) {
+      const t = child.textContent.replace(/\s+/g, ' ').trim();
+      if (t) { directText = t; break; }
+    }
+  }
+
+  // Parse border
+  const bw  = parseFloat(cs.borderTopWidth) || 0;
+  const bStyle = cs.borderTopStyle;
+  const hasBorder = bw > 0 && bStyle !== 'none' && bStyle !== 'hidden';
+
+  // Background
+  const bgRaw = cs.backgroundColor;
+  const hasBg  = bgRaw && !LAYOUT_ONLY_BG.has(bgRaw) && bgRaw !== 'rgba(0, 0, 0, 0)';
+
+  // Box shadow
+  const hasShadow = cs.boxShadow && cs.boxShadow !== 'none';
+
+  const node = {
+    tag,
+    cls: cls.split(' ').filter(Boolean).slice(0, 4).join(' '), // first 4 classes as name hint
+    x: Math.round(rect.left),
+    y: Math.round(rect.top),
+    w: Math.round(rect.width),
+    h: Math.round(rect.height),
+    bg:     hasBg ? bgRaw : null,
+    color:  cs.color,
+    fs:     Math.round(parseFloat(cs.fontSize)) || 14,
+    fw:     cs.fontWeight,
+    ff:     cs.fontFamily,
+    br:     Math.round(parseFloat(cs.borderRadius)) || 0,
+    border: hasBorder ? { w: bw, color: cs.borderTopColor } : null,
+    shadow: hasShadow ? true : null,
+    ta:     cs.textAlign,
+    overflow: cs.overflow,
+    position: cs.position,
+    text:   directText || null,
+    isFAIcon,
+    isSVG,
+    isImg,
+    isLeaf,
+    placeholder: isLeaf ? el.getAttribute('placeholder') : null,
+    alt:    isImg ? el.getAttribute('alt') : null,
+    faChar: null,
+    faFamily: null,
+    beforeText: null,
+    children: [],
+  };
+
+  // Extract ::before pseudo-element content (FA icons + CSS-generated text like breadcrumb "/")
+  try {
+    const bcs = win.getComputedStyle(el, '::before');
+    let raw = bcs.content || '';
+    raw = raw.replace(/^["']|["']$/g, ''); // strip surrounding CSS quotes
+    if (raw && raw !== 'none' && raw !== 'normal' && raw !== '' && raw !== 'auto') {
+      if (isFAIcon) {
+        node.faChar = raw;
+        node.faFamily = (bcs.fontFamily || '').replace(/['"]/g, '').trim();
+      } else if (raw.trim().length > 0) {
+        // CSS-generated text (e.g. breadcrumb separator "/")
+        node.beforeText = raw.trim();
+      }
+    }
+  } catch(e) {}
+
+  // Recurse unless leaf
+  if (!isFAIcon && !isSVG && !isImg && !isLeaf) {
+    for (const child of el.children) {
+      const cn = extractNode(doc, child, depth + 1);
+      if (cn) node.children.push(cn);
+    }
+  }
+
+  // Skip truly invisible transparent containers with no text and no children
+  const isVisible = node.bg || node.border || node.shadow || node.text ||
+                    node.isFAIcon || node.isSVG || node.isImg || node.isLeaf ||
+                    node.children.length > 0;
+  if (!isVisible) return null;
+
+  return node;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function setLog(msg, type) { log.textContent = msg; log.className = type || ''; }
+function setProgress(pct) { pb.style.width = pct + '%'; }
+
+// ── Receive from code.js ──────────────────────────────────────────────────────
+window.onmessage = e => {
+  const msg = e.data.pluginMessage;
+  if (!msg) return;
+  if (msg.type === 'PROGRESS') {
+    setLog(`🔧 ${msg.text}`);
+    setProgress(90 + msg.pct * 10);
+  }
+  if (msg.type === 'DONE') {
+    setLog(`✅ สร้างแล้ว ${msg.count} frame(s)!`, 'ok');
+    setProgress(100);
+    btn.disabled = false;
+  }
+  if (msg.type === 'ERROR') {
+    setLog(`❌ ${msg.message}`, 'err');
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

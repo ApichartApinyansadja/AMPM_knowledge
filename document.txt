@@ -1,0 +1,541 @@
+================================================================
+AMPM SECURE CMS — CODE STRUCTURE REFERENCE
+สำหรับใช้ประกอบการทำความเข้าใจ Codebase ก่อนเริ่มงาน
+================================================================
+Generated: March 2026
+Project Repo: ampm_secure_cms
+================================================================
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. TECH STACK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- Backend  : Laravel 10.32.1 (PHP 8.2)
+- Frontend : Vue 3 + Vuex 4 + Laravel Mix (Webpack 5)
+- UI       : Bootstrap 5, Tailwind CSS 3
+- Database : MySQL (Eloquent ORM)
+- Storage  : Microsoft Azure Blob Storage
+- Messaging: Microsoft Azure Service Bus (Topic/Subscription)
+- Container: Docker — Nginx + PHP-FPM
+- CI/CD    : Azure DevOps Pipelines (3 environments)
+- Auth     : Laravel Guard (admin guard + API guard + Bearer Token)
+
+Admin URL prefix: /wms  (configured in config/admin.php)
+Docker ports   : 7001→80 (Web), 8585→8088 (Admin service)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. ROOT DIRECTORY STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ampm_secure_cms/
+├── app/                    ← Laravel application core
+│   ├── Console/            ← Artisan Commands
+│   ├── Exceptions/         ← Exception Handler
+│   ├── Exports/            ← Excel Export classes (Maatwebsite)
+│   ├── Http/
+│   │   ├── Controllers/    ← All Controllers (see Section 3)
+│   │   ├── Kernel.php      ← Middleware registration
+│   │   └── Middleware/     ← Custom Middleware (see Section 5)
+│   ├── Jobs/               ← Queue Jobs
+│   ├── Library/            ← Helper classes (Report, Funnel, etc.)
+│   ├── Models/             ← Eloquent Models (see Section 6)
+│   ├── Providers/          ← Service Providers
+│   └── Services/           ← Business Logic Services (see Section 7)
+├── config/                 ← Laravel config files
+│   └── admin.php           ← Admin path + role definitions
+├── database/               ← Migrations, Seeders, Factories
+├── resources/
+│   ├── views/              ← Blade templates
+│   │   ├── admin/          ← Admin panel views
+│   │   ├── chat/           ← Chat UI views
+│   │   └── library/        ← Shared view components
+│   ├── js/                 ← JS entry points
+│   └── sass/               ← SCSS styles
+├── routes/
+│   ├── web.php             ← Public web routes
+│   ├── api.php             ← API routes
+│   ├── official.php        ← LINE Webhook routes
+│   ├── admin/              ← Admin routes (1 file per module, ~50 files)
+│   └── schedule/           ← Scheduled task routes
+├── src/
+│   ├── chat/               ← Vue chat components
+│   │   ├── AdminChat.js
+│   │   └── ChatClient.js
+│   └── library/            ← Shared frontend library
+├── nginx/                  ← Nginx config
+├── docker-compose.yml      ← Docker setup
+├── Dockerfile              ← PHP 8.2 + Nginx (Ubuntu)
+├── DockerfileAlpine        ← PHP 8.2 + Nginx (Alpine)
+├── azure-pipeline.yaml     ← CI/CD: develop branch
+├── azure-pipeline-uat.yaml ← CI/CD: UAT
+└── azure-pipeline-release.yaml ← CI/CD: Production
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. CONTROLLERS (app/Http/Controllers/)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+── Admin/ (หลัก — ต้อง auth:admin + roles middleware)
+   AuditLogReportController.php
+   AutoResponseController.php
+   BasicDataController.php
+   CampaignController.php          ← Campaign outbound/inbound/draft
+   CampaignInsightsController.php
+   CategoryFieldsController.php
+   ChatController.php              ← Real-time chat with LINE users
+   ChatStatusController.php
+   ChatTagController.php
+   ConnectorController.php
+   ConnectorContentController.php
+   ConnectorEventController.php
+   ConsentController.php
+   ConsentVersionController.php
+   CouponController.php
+   DashboardController.php         ← Dashboard + Standard Graph
+   EventMappingsController.php
+   ExportsDataController.php
+   FieldsController.php
+   FunnelController.php
+   FunnelAudienceController.php
+   GreetingController.php
+   GroupController.php             ← Group + Conditions
+   ImportUserProfileFieldController.php
+   LeadScoreDashboardController.php
+   LineAggregationStateController.php
+   LinkController.php
+   LocationController.php
+   LogController.php
+   MessageController.php
+   MonitorLineAggregationController.php
+   RegisterTemplateController.php
+   ReportController.php
+   RichmenuTemplateController.php
+   SettingController.php
+   StickerController.php
+   SurveyController.php
+   TestController.php
+   TicketController.php
+   TicketViewExportController.php
+
+── Admin/Line/
+   GroupRichMenuController.php
+   RichMenuController.php
+   RichMenuItemController.php
+
+── Admin/Manage/  (User & Auth management)
+   LoginController.php
+   ForgotPasswordController.php
+   ResetPasswordController.php
+   UserController.php
+   ProfileFieldController.php
+   InterestController.php
+
+── Admin/Role/  (Role-specific pages)
+   SuperAdminController.php
+   AdminController.php
+   EditorController.php
+   AnalystController.php
+   PenddingController.php
+
+── Auth/  (Standard Laravel auth — public users)
+   LoginController.php
+   RegisterController.php
+   ForgotPasswordController.php
+   ResetPasswordController.php
+   VerificationController.php
+
+── Schedule/  (Called by Cron/Task Scheduler)
+   CampaignController.php
+   SurveyController.php
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. ROUTES (routes/)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Pattern ของทุก Admin Route:
+  Route::middleware('roles:' . $roles)->group(function() use ($path, $controller, $prefix) {
+      Route::get($path, "$controller@index")->name("$prefix");
+      Route::post($path . '/save', "$controller@save")->name("$prefix.save");
+      ...
+  });
+
+Admin route files (routes/admin/):
+  admin.php               ← Admin auth entry (login/logout)
+  audit_log_report.php
+  auto_response.php
+  basic_data.php
+  campaign.php            ← /wms/campaign (outbound, inbound, draft, insights)
+  campaign_insights.php
+  car_bookings.php
+  category_fields.php
+  chat.php                ← /wms/chat
+  chat_status.php
+  chat_tag.php
+  connector.php
+  connector_content.php
+  connector_event.php
+  consent.php
+  consent_version.php
+  coupon.php
+  dashboards.php          ← /wms/dashboard
+  event_mapping.php
+  exports_data.php
+  fields.php
+  funnel.php
+  funnel_audience.php
+  greeting.php
+  group.php               ← /wms/group
+  group_richmenu.php
+  import_user_profilefield.php
+  lead_score_dashboard.php
+  line_aggregation_unit.php
+  link.php
+  location.php
+  log.php
+  manage_interest.php
+  manage_profilefield.php
+  manageusers.php
+  message.php
+  monitor_line_aggregation.php
+  register_template.php
+  report.php
+  richmenu.php
+  richmenu_template.php
+  richmenuitem.php
+  setting.php
+  sticker.php
+  survey.php
+  ticket.php
+  ticket_view_export.php
+  test.php
+
+Schedule routes (routes/schedule/):
+  campaign.php
+  survey.php
+
+Special routes:
+  routes/official.php    ← LINE Official Account Webhook endpoint
+  routes/api.php         ← REST API (uses check.auth.header middleware)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. MIDDLEWARE (app/Http/Middleware/)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Middleware Name       | Alias               | หน้าที่
+----------------------|---------------------|----------------------------------
+Authenticate          | auth                | Laravel default auth check
+RolesMiddleware       | roles               | ตรวจสอบ Role ของ Admin (web)
+APIRolesMiddleware    | roles.api           | ตรวจสอบ Role สำหรับ API calls
+CheckAuthHeader       | check.auth.header   | ตรวจสอบ Bearer Token ใน Header
+VerifyCsrfToken       | (web group)         | CSRF protection สำหรับ Form
+EncryptCookies        | (web group)         | Cookie encryption
+TrustProxies          | (global)            | Azure/Load Balancer proxy trust
+
+CheckAuthHeader Logic:
+  - ตรวจว่ามี Authorization header
+  - ตรวจว่าเป็น "Bearer {services_primary_auth_key}" (จาก ENV)
+  - ถ้าไม่ตรง → return 401
+
+RolesMiddleware Logic:
+  - รับ roles จาก config('admin.roles.*')
+  - เช็ค password_expired_at → redirect profile ถ้าหมดอายุ
+  - เช็ค IsFullVersion → block editor ถ้าไม่ใช่ Full Version
+  - ตรวจ role.name กับ auth user → ถ้าไม่ตรงทุก role → redirect home
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. MODELS (app/Models/)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Admin                   ← Admin users (has custom routes() method)
+AggregationStat         ← LINE Aggregation statistics
+AggregationUnit         ← LINE Aggregation unit config
+AlwayOnAutoreply        ← Always-on auto reply rules
+AuditLog                ← Admin action logs
+BasicData               ← System basic data (key-value)
+Bot                     ← Bot configuration
+BroadcastMessage        ← Broadcast message records
+Campaign                ← Campaign master
+CampaignInbound         ← Inbound campaign (RichMenu/AutoReply)
+CampaignInsightUnfollow ← Insight: unfollow tracking
+CampaignsOutbound       ← Outbound campaign records
+CategoryField           ← Category for custom fields
+ChatStatus              ← Chat conversation status
+Configuration           ← System-wide configuration (key-value)
+ConnecterContent        ← Connector content data (note: typo in code)
+Connector               ← External service connector
+ConnectorContentLogs    ← Connector send logs
+ConnectorEvent          ← Connector trigger events
+Consent                 ← PDPA consent record
+ConsentVersion          ← Consent version control
+Conversion              ← Conversion tracking
+Event                   ← LINE event records
+EventExternalMessage    ← External message events
+EventMapping            ← Event-to-action mapping
+EventReply              ← Event reply records
+ExternalMessage         ← External message records
+Field                   ← Custom profile fields
+FieldCategory           ← Field category
+Funnel                  ← Marketing funnel
+FunnelAudience          ← Funnel audience segment
+Group                   ← User group
+GroupAutoreplyLocation  ← Group auto-reply by location
+GroupAutoreplyMessage   ← Group auto-reply messages
+GroupCondition          ← Group targeting conditions
+GroupRichmenu           ← Group ↔ Rich Menu mapping
+Interest                ← User interest tags
+Lead                    ← Lead records
+LeadHistory             ← Lead change history
+LineAggregationUnit     ← LINE aggregation unit
+LineCampaignsOutbound   ← LINE-specific outbound campaign
+LineUser                ← LINE platform users
+Link                    ← Short link / tracking link
+Location                ← Location data for auto-reply
+Log                     ← System event log
+Message                 ← Message content
+MessageGroup            ← Message group
+Postcode                ← Postcode reference data
+ProcessJob              ← Queue job tracking
+ProfileField            ← User profile field values
+RegisterTemplate        ← Registration template
+RichMenu                ← LINE Rich Menu
+RichMenuItem            ← Rich Menu items (tap areas)
+RichMenuItemSize        ← Rich Menu item dimensions
+RichMenuStateMapping    ← Rich Menu state transitions
+RichMenuTemplate        ← Rich Menu templates
+Role                    ← Admin role definitions
+RoleAdmin               ← Admin ↔ Role pivot
+SendMessage             ← Sent message records
+Setting                 ← System settings
+StandardGraph           ← Dashboard graph data
+StandardGraphByGroup    ← Dashboard graph by group
+Sticker                 ← LINE stickers
+Survey                  ← Survey forms
+Ticket                  ← Support tickets
+User                    ← Public user accounts
+UserGroup               ← User ↔ Group mapping
+Wave                    ← Campaign wave (batch)
+
+Total models: 57
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. SERVICES (app/Services/)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+AppService
+  - validInput($input, $arr_inputname) → validate required fields
+  - createResult($status, $code, $message, $data) → standard API response
+  - Azure Blob Storage: upload / delete file
+
+CampaignService
+  - Campaign creation and sending logic
+
+GroupConditionService
+  - Evaluate group conditions for audience targeting
+
+LineMessageService
+  - Build and format LINE message payloads
+
+LineMessageCardsTemplateService
+  - Build LINE carousel/cards template
+
+LineMessageConditionService
+  - Condition logic for LINE message targeting
+
+LineMessageLocationTemplateService
+  - Build LINE location message template
+
+LinkTrackingService
+  - Create short links and track click events
+
+LogService
+  - Write audit log for admin actions
+
+Settings
+  - Read/write system configuration values
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+8. LIBRARY (app/Library/)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+AutoReplyReport.php     ← Auto reply statistics/reports
+CustomProfile.php       ← Custom profile field helpers
+DateUtil.php            ← Date formatting utilities
+Funnel.php              ← Funnel calculation logic
+FunnelConversion.php    ← Funnel conversion tracking
+Helper.php              ← General helper functions
+Report.php              ← Report building (used in Dashboard)
+StringUtil.php          ← String manipulation utilities
+TicketReport.php        ← Ticket statistics/reports
+TrendReport.php         ← Trend analysis reports
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9. EXPORTS (app/Exports/) — Maatwebsite Excel
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+AdminChatWorkLoad.php       ← Export admin chat workload
+AutoReplyMessageReport.php  ← Export auto reply report
+LinkReport.php              ← Export link tracking report
+TicketReport.php            ← Export ticket report
+UserProfileField.php        ← Export user profile fields
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10. CONSOLE COMMANDS (app/Console/Commands/)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FieldSaveImageToAzureStorage.php   ← Migrate field images to Azure Blob
+SaveBase64FileToAzureStorage.php   ← Migrate base64-encoded files to Azure Blob
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11. ROLE & ACCESS CONTROL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Defined in: config/admin.php
+Admin URL prefix: wms
+
+Role Hierarchy (inherited — higher role includes lower):
+  superadmin → สิทธิ์สูงสุด ทุก module
+  admin      → superadmin + admin
+  editor     → superadmin + admin + editor (blocked ถ้า IsFullVersion=false)
+  analyst    → superadmin + admin + analyst
+  pending    → รอการอนุมัติ (ไม่สามารถเข้าระบบได้)
+
+Password Expiry: ระบบตรวจสอบ password_expired_at ทุก request
+  → ถ้าหมดอายุ redirect ไปหน้า profile เพื่อเปลี่ยน password
+
+Guards:
+  auth:admin → สำหรับ Admin web session
+  check.auth.header → สำหรับ API (Bearer Token จาก ENV: services_primary_auth_key)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12. KEY MIDDLEWARE PIPELINE (Request Flow)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Browser/Client
+  → Nginx (port 7001)
+  → PHP-FPM
+  → Laravel Kernel (global middleware):
+      TrustProxies, HandleCors, PreventMaintenance,
+      ValidatePostSize, TrimStrings
+  → Route group middleware (web):
+      EncryptCookies, AddQueuedCookies, StartSession,
+      ShareErrorsFromSession, VerifyCsrfToken
+  → Route-specific middleware:
+      auth:admin → ตรวจ session
+      roles:{role} → ตรวจ role + password expiry
+  → Controller → Service → Model → DB
+  → Response (JSON หรือ Blade View)
+
+API Flow:
+  → check.auth.header → ตรวจ Bearer Token
+  → roles.api → ตรวจ role
+  → Controller → Service → Model → DB
+  → JSON Response via AppService::createResult()
+
+Chat Flow (Real-time):
+  → LINE Platform Webhook → routes/official.php
+  → Azure Service Bus (Topic: publish message)
+  → Admin Browser (ChatClient.js subscribes to personal subscription)
+  → AdminChat.js renders message in Vue component
+  → Admin replies → ChatController → LINE Messaging API
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+13. FRONTEND STACK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Build tool: Laravel Mix (Webpack 5)
+  npm run dev   → development build
+  npm run prod  → production build (minified)
+  npm run watch → watch mode
+
+Key frontend packages:
+  vue@3, vuex@4                      ← State management
+  bootstrap@5, tailwindcss@3         ← UI framework
+  axios@1.6                          ← HTTP client
+  jquery@3.6                         ← DOM manipulation
+  @azure/service-bus@7.3             ← Chat real-time messaging
+  datatables.net-vue3                ← Data tables
+  vue-multiselect, vue3-treeselect   ← Select inputs
+  @vueup/vue-quill                   ← Rich text editor
+  draggable-resizable-vue3           ← Drag & resize (RichMenu builder)
+  qrcode                             ← QR code generation
+  vee-validate, @vuelidate/core      ← Form validation
+  codemirror-editor-vue3             ← Code editor
+  moment                             ← Date formatting
+
+Vue files location: src/chat/, src/library/
+Compiled output   : public/js/, public/css/
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+14. AZURE SERVICES USED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Azure Blob Storage:
+  - เก็บ Media files (รูปภาพ, วิดีโอ จาก Chat)
+  - เก็บ Field images
+  - Connection string จาก ENV: static_web_azure_blobstorage_connectionstring
+  - Library: microsoft/azure-storage-blob
+
+Azure Service Bus:
+  - Topic-based pub/sub สำหรับ Chat real-time
+  - แต่ละ Admin มี Subscription ชื่อ = email prefix (lowercase)
+  - Connection string จาก ENV: chat_azure_servicebus_connectionstring
+  - Library: @azure/service-bus (JS frontend), WindowsAzure\ServiceBus (PHP backend)
+
+Azure Front Door Premium (WAF):
+  - Load Balancer + Firewall ด้านหน้า
+  - ปัญหาปัจจุบัน: Firewall block requests จาก CMS Admin
+  - Solution ที่อยู่ระหว่างดำเนินการ: CSRF Header + Signature Header + Server-side validation
+
+Azure DevOps Pipelines:
+  - azure-pipeline.yaml     → trigger: develop branch
+  - azure-pipeline-uat.yaml → trigger: UAT
+  - azure-pipeline-release.yaml → trigger: release/production
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+15. SECURITY CONTEXT (จากการประชุม — March 2026)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ปัญหา:
+  - Azure Front Door Premium WAF block requests จาก CMS Admin
+  - Firewall rules เข้มงวดเกินไปทำให้ Form Request ถูกปฏิเสธ
+
+แผนแก้ไข (Timeline: 1 สัปดาห์):
+  1. CSRF Header — ให้ WAF ยอมรับ Form Request ที่มี CSRF Token ถูกต้อง
+  2. Signature Header — เพิ่ม Custom Signature ใน HTTP Header
+     เพื่อยืนยันว่า Request มาจาก Admin System จริง
+     ป้องกัน Man-in-the-Middle attack
+  3. Server-side Validation — ย้าย Request validation มาทำที่ Server
+     ไม่พึ่ง Firewall เพียงอย่างเดียว
+
+Scope: แก้ไข Form Request ทุกจุดใน CMS ภายใน 2 วัน
+       จากนั้น Test + Config Firewall ให้สอดคล้องอีก 5 วัน
+
+Middleware ที่เกี่ยวข้อง:
+  - VerifyCsrfToken (app/Http/Middleware/VerifyCsrfToken.php)
+  - CheckAuthHeader (app/Http/Middleware/CheckAuthHeader.php)
+    ปัจจุบันใช้ Bearer Token จาก ENV: services_primary_auth_key
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+16. API RESPONSE STANDARD FORMAT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+All API responses use AppService::createResult():
+{
+  "status"  : true | false,
+  "code"    : 200 | 400 | 401 | 403 | 500,
+  "message" : "string",
+  "data"    : {} | [] | null
+}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+17. NAMING CONVENTIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Controller   : PascalCase + "Controller"  → CampaignController.php
+Model        : PascalCase                 → LineUser.php
+Route file   : snake_case                 → campaign_insights.php
+Route name   : dot.notation              → admin.campaign.index
+View (Blade) : dot.notation              → admin.dashboard.index
+Service      : PascalCase + "Service"    → CampaignService.php
+JS File      : PascalCase                → AdminChat.js
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+END OF DOCUMENT
+================================================================
